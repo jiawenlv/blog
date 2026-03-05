@@ -1,0 +1,25 @@
+---
+interface Props {
+  type?: "tip" | "warning" | "danger" | "info";
+}
+
+const { type = "info" } = Astro.props;
+
+const styles = {
+  tip:     { border: "border-green-400",  bg: "bg-green-50 dark:bg-green-950",   icon: "\u{1F4A1}", label: "\u63D0\u793A" },
+  warning: { border: "border-yellow-400", bg: "bg-yellow-50 dark:bg-yellow-950", icon: "\u26A0\uFE0F", label: "\u6CE8\u610F" },
+  danger:  { border: "border-red-400",    bg: "bg-red-50 dark:bg-red-950",       icon: "\u{1F6A8}", label: "\u5371\u9669" },
+  info:    { border: "border-blue-400",   bg: "bg-blue-50 dark:bg-blue-950",     icon: "\u2139\uFE0F", label: "\u8BF4\u660E" },
+};
+
+const s = styles[type];
+---
+
+<div class={`my-4 rounded-lg border-l-4 p-4 ${s.bg} ${s.border}`}>
+  <p class="mb-1 text-sm font-semibold">
+    {s.icon} {s.label}
+  </p>
+  <div class="prose-p:my-1 text-sm">
+    <slot />
+  </div>
+</div>
