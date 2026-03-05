@@ -68,3 +68,32 @@ html[data-theme="dark"] {
 :target {
   scroll-margin-block: 1rem;
 }
+
+/* Mobile patches for tech blog content */
+
+pre {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.prose table {
+  display: block;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.prose svg[id^="mermaid"] {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1.5rem auto;
+}
+
+html[data-theme="dark"] .prose svg[id^="mermaid"] {
+  filter: invert(0.85) hue-rotate(180deg);
+}
+
+.prose code:not(pre code) {
+  word-break: break-word;
+}
