@@ -1,8 +1,8 @@
-# Tech Blog 系统设计文档 v2
+# Tech Blog 系统设计文档 v3
 
 > 指导 Claude Code 从零完成博客系统搭建
 > 技术栈：Bun 1.3+ + TypeScript + MDX + Astro 5.18 + AstroPaper 5 + rehype-mermaid 3
-> CI/CD：GitHub Actions（免费 tier）+ GitHub Pages
+> 部署：GitHub Actions 构建 → Docker 镜像 → 阿里云 ECS + Nginx 反向代理
 
 ---
 
@@ -18,8 +18,9 @@
 8. [Mermaid 集成](#8-mermaid-集成)
 9. [示例内容文件](#9-示例内容文件)
 10. [移动端适配补丁](#10-移动端适配补丁)
-11. [GitHub Actions CI/CD](#11-github-actions-cicd)
-12. [执行步骤清单](#12-执行步骤清单)
+11. [部署：ECS + Docker + Nginx](#11-部署ecs--docker--nginx)
+12. [GitHub Actions CI/CD](#12-github-actions-cicd)
+13. [执行步骤清单](#13-执行步骤清单)
 
 ---
 
@@ -61,8 +62,11 @@
 | 图表 | **rehype-mermaid** | 3.0.0 | Mermaid 构建时 SVG |
 | 无头渲染 | **Playwright** | latest | rehype-mermaid 依赖 |
 | 搜索 | **Pagefind** | latest | AstroPaper v5 内置，全文索引 |
-| CI/CD | **GitHub Actions** | - | 自动构建 + 部署 |
-| 托管 | **GitHub Pages** | - | 免费静态托管 |
+| 容器 | **Docker** | latest | 构建镜像，隔离运行环境 |
+| 容器内 Web | **Nginx:alpine** | latest | 容器内托管静态文件 |
+| 宿主机代理 | **Nginx** | latest | ECS 上统一管理域名和 HTTPS |
+| CI/CD | **GitHub Actions** | - | 自动构建 + 推送镜像 + 远程部署 |
+| 托管 | **阿里云 ECS** | - | 自有服务器，支持多项目共存 |
 
 ---
 
@@ -178,7 +182,7 @@ bun run dev
 my-tech-blog/
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml                  # GitHub Actions 部署配置
+│       └── deploy.yml                  # GitHub Actions：构建 + 部署到 ECS
 ├── public/
 │   └── favicon.svg
 ├── src/
@@ -195,6 +199,8 @@ my-tech-blog/
 │   └── styles/
 │       ├── global.css                  # 全局样式（Tailwind v4 配置入口）
 │       └── typography.css              # 排版样式（v5 新增）
+├── Dockerfile                          # 多阶段构建：Bun 构建 + Nginx 托管
+├── nginx.conf                          # 容器内 Nginx 配置
 ├── astro.config.mjs                    # Astro 核心配置
 ├── tsconfig.json
 └── package.json
@@ -217,9 +223,8 @@ import sitemap from "@astrojs/sitemap";
 import rehypeMermaid from "rehype-mermaid";
 
 export default defineConfig({
-  site: "https://<YOUR_GITHUB_USERNAME>.github.io",
-  // 部署到子路径时开启（根域名则删除）
-  // base: "/<YOUR_REPO_NAME>",
+  // 替换为你的实际域名
+  site: "https://your-domain.com",
 
   integrations: [
     mdx(),
@@ -698,40 +703,187 @@ Claude Code 完成构建后，验证以下场景（375px 宽度）：
 
 ---
 
-## 11. GitHub Actions CI/CD
+## 11. 部署：ECS + Docker + Nginx
 
-### 11.1 免费额度
+### 11.1 整体架构
+
+```
+公网 80 / 443
+      ↓
+宿主机 Nginx（反向代理 + HTTPS 证书）
+      ↓
+Docker 容器：my-blog（Nginx:alpine，端口 8080）
+Docker 容器：其他项目 A（端口 8081）
+Docker 容器：其他项目 B（端口 8082）
+```
+
+Docker 让每个项目互相隔离，宿主机 Nginx 统一管理域名和 HTTPS，新增项目只需加一个 Nginx server 块。
+
+---
+
+### 11.2 ECS 首次初始化（一次性操作）
+
+SSH 登录 ECS 后执行：
+
+```bash
+# 安装 Docker
+curl -fsSL https://get.docker.com | bash
+systemctl enable docker && systemctl start docker
+
+# 安装宿主机 Nginx
+apt update && apt install -y nginx        # Ubuntu
+# yum install -y nginx                    # CentOS / Alibaba Cloud Linux
+systemctl enable nginx && systemctl start nginx
+
+# 安装 HTTPS 证书工具
+apt install -y certbot python3-certbot-nginx
+```
+
+---
+
+### 11.3 项目文件：`Dockerfile`
+
+放在项目根目录，多阶段构建，最终镜像只含 Nginx + 静态文件：
+
+```dockerfile
+# ---- 构建阶段 ----
+FROM oven/bun:1.3 AS builder
+
+WORKDIR /app
+
+# 先复制依赖文件，利用 Docker 层缓存
+COPY package.json bun.lock* ./
+RUN bun install
+
+# 安装 Playwright Chromium（rehype-mermaid 依赖）
+RUN bunx playwright install --with-deps chromium
+
+# 复制源码并构建
+COPY . .
+RUN bun run build
+RUN bunx pagefind --site dist
+
+# ---- 运行阶段：只保留静态文件 ----
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+```
+
+---
+
+### 11.4 项目文件：`nginx.conf`
+
+容器内部的 Nginx 配置，放在项目根目录：
+
+```nginx
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+    charset utf-8;
+
+    # Astro 静态站路由
+    location / {
+        try_files $uri $uri/ $uri.html =404;
+    }
+
+    # Astro 构建产物永久缓存（hash 文件名，内容变化时 URL 自动变）
+    location /_astro/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml application/json;
+    gzip_min_length 1024;
+}
+```
+
+---
+
+### 11.5 ECS 宿主机 Nginx 配置
+
+在 ECS 上创建博客的反向代理配置：
+
+```bash
+nano /etc/nginx/sites-available/blog.conf
+```
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com www.your-domain.com;
+
+    location / {
+        # 转发到 Docker 容器，只监听本机 8080 端口
+        proxy_pass         http://127.0.0.1:8080;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+```bash
+# 启用配置
+ln -s /etc/nginx/sites-available/blog.conf /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+
+# 申请 HTTPS 证书（域名已备案后执行）
+certbot --nginx -d your-domain.com -d www.your-domain.com
+# 按提示输入邮箱，选择自动重定向 HTTP → HTTPS
+# 证书 90 天自动续期，无需手动操作
+```
+
+---
+
+### 11.6 GitHub Secrets 配置
+
+进入 GitHub 仓库 `Settings → Secrets and variables → Actions`，添加：
+
+| Secret 名 | 值 | 说明 |
+|-----------|-----|------|
+| `ECS_HOST` | ECS 公网 IP | |
+| `ECS_USER` | `root` 或登录用户名 | |
+| `ECS_SSH_KEY` | SSH 私钥全文 | 见下方生成步骤 |
+
+**在 ECS 上生成专用部署密钥：**
+
+```bash
+# 生成密钥对（不设密码）
+ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/github_deploy -N ""
+
+# 把公钥加入授权列表
+cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
+
+# 输出私钥，复制全文填入 ECS_SSH_KEY
+cat ~/.ssh/github_deploy
+```
+
+---
+
+## 12. GitHub Actions CI/CD
+
+### 12.1 免费额度
 
 - **公开仓库**：完全免费，无使用时间限制 ✅
-- **私有仓库**：每月 2000 分钟，博客构建约 3-5 分钟/次
+- **私有仓库**：每月 2000 分钟，博客构建约 4-6 分钟/次
 
-### 11.2 `.github/workflows/deploy.yml`
+### 12.2 `.github/workflows/deploy.yml`
 
 ```yaml
-name: Deploy Blog to GitHub Pages
+name: Deploy to ECS
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  workflow_dispatch:  # 仅手动触发：Actions 页面 → Run workflow
 
 jobs:
-  build:
-    name: Build
+  deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -741,64 +893,91 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      # rehype-mermaid v3 依赖 Playwright Chromium
-      # --with-deps 安装 Ubuntu 系统级依赖（必须）
+      # rehype-mermaid 需要 Playwright Chromium
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
 
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v5
-
-      - name: Build with Astro
+      - name: Build
         run: bun run build
-        env:
-          SITE: ${{ steps.pages.outputs.origin }}
 
-      # 显式运行 Pagefind（postbuild 应已覆盖，双保险）
       - name: Generate Pagefind search index
         run: bunx pagefind --site dist
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      # 构建 Docker 镜像
+      - name: Build Docker image
+        run: docker build -t my-blog:latest .
+
+      # 将镜像打包传输到 ECS
+      - name: Transfer image to ECS
+        uses: appleboy/scp-action@v0.1.7
         with:
-          path: ./dist
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          source: "."
+          target: "/opt/my-blog"
+          # 只传输必要文件（镜像在 ECS 上重新构建，避免大文件传输）
 
-  deploy:
-    name: Deploy
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      # SSH 到 ECS，重新构建并启动容器
+      - name: Deploy on ECS
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          script: |
+            cd /opt/my-blog
+
+            # 安装 Bun（首次执行，已安装则跳过）
+            command -v bun || curl -fsSL https://bun.sh/install | bash
+            export PATH="$HOME/.bun/bin:$PATH"
+
+            # 安装依赖并构建
+            bun install
+            bunx playwright install --with-deps chromium
+            bun run build
+            bunx pagefind --site dist
+
+            # 构建 Docker 镜像
+            docker build -t my-blog:latest .
+
+            # 停止旧容器，启动新容器
+            docker stop my-blog 2>/dev/null || true
+            docker rm   my-blog 2>/dev/null || true
+            docker run -d \
+              --name my-blog \
+              -p 127.0.0.1:8080:80 \
+              --restart unless-stopped \
+              my-blog:latest
+
+            # 清理旧镜像，释放磁盘空间
+            docker image prune -f
 ```
 
-### 11.3 GitHub 仓库手动配置步骤
+> **为什么在 ECS 上构建而不是传镜像？**
+> Playwright + Chromium 构建产物较大（约 500MB），直接传镜像耗时长。
+> 在 ECS 本地构建更快，且 `bun install` 有缓存加速。
 
-以下步骤需要人工操作：
+### 12.3 后续新增项目
 
-1. 创建 GitHub 仓库（推荐公开）
-2. 进入 `Settings → Pages`
-3. **Source** 选择 `GitHub Actions`
-4. 推送代码到 `main` 分支
+每个新项目分配不同端口，在宿主机 Nginx 加一个配置文件即可：
 
-### 11.4 自定义域名（可选）
-
-在 `public/CNAME` 写入：
-
+```nginx
+# /etc/nginx/sites-available/project-a.conf
+server {
+    listen 80;
+    server_name project-a.com;
+    location / {
+        proxy_pass http://127.0.0.1:8081;  # 新项目用 8081
+    }
+}
 ```
-blog.yourdomain.com
-```
 
-`astro.config.mjs` 中 `site` 改为自定义域名，删除 `base` 字段。
+容器启动时用 `-p 127.0.0.1:8081:80`，互不干扰。
 
 ---
 
-## 12. 执行步骤清单
+## 13. 执行步骤清单
 
 ### Phase 1：项目初始化
 
@@ -817,10 +996,12 @@ bun add -D @tailwindcss/vite
 
 ### Phase 2：配置文件
 
-- [ ] `astro.config.mjs` —— rehype-mermaid + Tailwind v4 Vite 插件
+- [ ] `astro.config.mjs` —— site 改为实际域名，rehype-mermaid + Tailwind v4 Vite 插件
 - [ ] `src/content/config.ts` —— Astro 5 Content Layer API
 - [ ] `src/styles/global.css` —— 追加移动端补丁
 - [ ] `package.json` —— 确认 postbuild script
+- [ ] `Dockerfile` —— 多阶段构建
+- [ ] `nginx.conf` —— 容器内 Nginx 配置
 
 ### Phase 3：组件和示例内容
 
@@ -832,16 +1013,52 @@ bun add -D @tailwindcss/vite
 
 - [ ] `.github/workflows/deploy.yml`
 
-### Phase 5：本地验证
+### Phase 5：ECS 初始化（人工操作，一次性）
 
 ```bash
-bun run build   # 触发 Playwright + Mermaid + Pagefind
+# 在 ECS 上执行
+curl -fsSL https://get.docker.com | bash
+systemctl enable docker && systemctl start docker
+apt install -y nginx certbot python3-certbot-nginx
+
+# 创建项目目录
+mkdir -p /opt/my-blog
+
+# 生成部署密钥
+ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
+cat ~/.ssh/github_deploy   # 复制私钥填入 GitHub Secrets
+
+# 配置宿主机 Nginx
+nano /etc/nginx/sites-available/blog.conf
+ln -s /etc/nginx/sites-available/blog.conf /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+
+# 配置 HTTPS（域名 DNS 已解析到 ECS 后执行）
+certbot --nginx -d your-domain.com -d www.your-domain.com
+```
+
+### Phase 6：GitHub 配置（人工操作）
+
+在仓库 `Settings → Secrets` 添加：
+- [ ] `ECS_HOST`
+- [ ] `ECS_USER`
+- [ ] `ECS_SSH_KEY`
+
+### Phase 7：本地验证后推送
+
+```bash
+# 本地验证构建
+bun run build
 bun run preview
 
-# 验证：
+# 验证页面：
 # http://localhost:4321
 # http://localhost:4321/posts/hello-world
 # http://localhost:4321/posts/low-code-platform
+
+# 推送触发自动部署
+git add . && git commit -m "init blog" && git push
 ```
 
 ---
@@ -854,9 +1071,12 @@ bun run preview
 | `@astrojs/tailwind` 报错 | v5 不用该集成 | 改用 `@tailwindcss/vite` Vite 插件 |
 | Mermaid 图表不渲染 | Playwright 未安装 | `bunx playwright install --with-deps chromium` |
 | CI 构建中 Mermaid 失败 | 缺少系统依赖 | workflow 中必须加 `--with-deps` |
-| 部署后样式丢失 | `base` 路径错误 | 确认 `base` 与仓库名一致（或用自定义域名删除 `base`） |
 | 搜索无结果 | Pagefind 未运行 | 检查 `postbuild` script；CI 中显式运行 `bunx pagefind --site dist` |
 | 暗色 Mermaid 不可读 | CSS 选择器不对 | v5 用 `html[data-theme="dark"]`，不是 `@media` |
 | `post.render()` 报错 | Astro 5 API 变更 | 改为 `import { render } from "astro:content"; render(post)` |
 | `post.slug` 报错 | Content Layer 变更 | 改为 `post.id` |
 | React import 报错 | v5 移除了 React | 移除所有 React 相关依赖和 import |
+| Docker 容器启动后无法访问 | 端口绑定错误 | 确认用 `127.0.0.1:8080:80`，不要用 `0.0.0.0` |
+| HTTPS 证书申请失败 | DNS 未解析到 ECS | 先在域名控制台把 A 记录指向 ECS IP，等 DNS 生效后再跑 certbot |
+| ECS 80/443 端口不通 | 安全组未开放 | 阿里云控制台 → ECS 安全组 → 入方向添加 80、443 端口规则 |
+| 部署后页面未更新 | 浏览器缓存 | `/_astro/` 下的文件有 hash，刷新即可；其他页面强制刷新（Ctrl+Shift+R） |

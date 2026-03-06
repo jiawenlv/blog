@@ -1,64 +1,47 @@
-name: Deploy Blog to GitHub Pages
+name: Deploy to ECS
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Install dependencies
-        run: bun install
-
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
-
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v5
-
-      - name: Build with Astro
-        run: bun run build
-        env:
-          SITE: ${{ steps.pages.outputs.origin }}
-
-      - name: Generate Pagefind search index
-        run: bunx pagefind --site dist
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
-
   deploy:
-    name: Deploy
-    needs: build
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+
+      # 将源码传输到 ECS
+      - name: Transfer to ECS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          source: "."
+          target: "/opt/my-blog"
+
+      # SSH 到 ECS，构建 Docker 镜像并启动容器
+      - name: Deploy on ECS
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          script: |
+            cd /opt/my-blog
+
+            # 构建 Docker 镜像（Bun + Playwright + Astro 构建均在 Docker 内完成）
+            docker build -t my-blog:latest .
+
+            # 停止旧容器，启动新容器
+            docker stop my-blog 2>/dev/null || true
+            docker rm   my-blog 2>/dev/null || true
+            docker run -d \
+              --name my-blog \
+              -p 127.0.0.1:8080:80 \
+              --restart unless-stopped \
+              my-blog:latest
+
+            # 清理旧镜像，释放磁盘空间
+            docker image prune -f
