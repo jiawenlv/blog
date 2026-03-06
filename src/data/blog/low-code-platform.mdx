@@ -1,47 +1,47 @@
 ---
 author: lvjiawen
 pubDatetime: 2025-03-05T10:00:00Z
-title: "\u4F4E\u4EE3\u7801\u5E73\u53F0\u4E09\u5C42\u67B6\u6784\u8BBE\u8BA1"
+title: "低代码平台三层架构设计"
 featured: true
 draft: false
 tags:
-  - "\u4F4E\u4EE3\u7801"
-  - "\u67B6\u6784"
+  - "低代码"
+  - "架构"
   - TypeScript
-description: "\u6DF1\u5165\u89E3\u6790\u4F4E\u4EE3\u7801\u5E73\u53F0\u7684\u5143\u6570\u636E\u5C42\u3001Schema \u540C\u6B65\u5C42\u3001\u8FD0\u884C\u65F6\u5C42\u4E09\u5C42\u67B6\u6784\uFF0C\u4EE5\u53CA\u5404\u5C42\u7684\u804C\u8D23\u8FB9\u754C\u4E0E\u8BBE\u8BA1\u539F\u5219\u3002"
+description: "深入解析低代码平台的元数据层、Schema 同步层、运行时层三层架构，以及各层的职责边界与设计原则。"
 ---
 
 import Callout from "@/components/Callout.astro";
 
-## \u80CC\u666F
+## 背景
 
-\u6784\u5EFA\u4E00\u4E2A\u4F4E\u4EE3\u7801\u5E73\u53F0\uFF0C\u6838\u5FC3\u6311\u6218\u662F\u5982\u4F55\u8BA9**\u7528\u6237\u7684\u53EF\u89C6\u5316\u914D\u7F6E**\u6700\u7EC8\u843D\u5730\u4E3A**\u53EF\u9760\u7684\u6570\u636E\u6A21\u578B\u548C\u6267\u884C\u903B\u8F91**\u3002
+构建一个低代码平台，核心挑战是如何让**用户的可视化配置**最终落地为**可靠的数据模型和执行逻辑**。
 
-\u6211\u4EEC\u5C06\u6574\u4E2A\u7CFB\u7EDF\u62C6\u89E3\u4E3A\u4E09\u5C42\uFF1A
+我们将整个系统拆解为三层：
 
 ```mermaid
 graph TD
-  subgraph \u7528\u6237\u5C42
-    A[\u53EF\u89C6\u5316\u914D\u7F6E UI]
-    B[\u8868\u5355 / \u6D41\u7A0B\u8BBE\u8BA1\u5668]
+  subgraph "用户层"
+    A["可视化配置 UI"]
+    B["表单 / 流程设计器"]
   end
 
-  subgraph \u5143\u6570\u636E\u5C42
-    C[\u6A21\u578B\u5B9A\u4E49 ModelMeta]
-    D[\u5B57\u6BB5\u5B9A\u4E49 FieldMeta]
-    E[\u5173\u7CFB\u5B9A\u4E49 RelationMeta]
+  subgraph "元数据层"
+    C["模型定义 ModelMeta"]
+    D["字段定义 FieldMeta"]
+    E["关系定义 RelationMeta"]
   end
 
-  subgraph Schema\u540C\u6B65\u5C42
-    F[Diff \u5F15\u64CE]
-    G[Migration \u751F\u6210\u5668]
-    H[\u7248\u672C\u7BA1\u7406]
+  subgraph "Schema 同步层"
+    F["Diff 引擎"]
+    G["Migration 生成器"]
+    H["版本管理"]
   end
 
-  subgraph \u8FD0\u884C\u65F6\u5C42
-    I[\u52A8\u6001\u8868\u5355\u6E32\u67D3]
-    J[\u6570\u636E CRUD \u5F15\u64CE]
-    K[\u6743\u9650\u8FC7\u6EE4\u5668]
+  subgraph "运行时层"
+    I["动态表单渲染"]
+    J["数据 CRUD 引擎"]
+    K["权限过滤器"]
   end
 
   A --> C
@@ -54,9 +54,9 @@ graph TD
   H --> K
 ```
 
-## \u5143\u6570\u636E\u5C42\uFF08Metadata Layer\uFF09
+## 元数据层（Metadata Layer）
 
-\u8FD9\u4E00\u5C42\u8D1F\u8D23**\u63CF\u8FF0\u4E1A\u52A1\u5B9E\u4F53\u7684\u7ED3\u6784**\uFF0C\u662F\u6574\u4E2A\u7CFB\u7EDF\u7684\u5355\u4E00\u6570\u636E\u6E90\uFF08Single Source of Truth\uFF09\u3002
+这一层负责**描述业务实体的结构**，是整个系统的单一数据源（Single Source of Truth）。
 
 ```typescript
 interface ModelMeta {
@@ -87,59 +87,59 @@ type FieldType =
 ```
 
 <Callout type="tip">
-  \u5143\u6570\u636E\u5C42\u7684\u53D8\u66F4\u5FC5\u987B\u662F**\u4E0D\u53EF\u53D8\u7684\uFF08immutable\uFF09**\uFF1A\u6BCF\u6B21\u4FEE\u6539\u751F\u6210\u65B0\u7248\u672C\u5FEB\u7167\uFF0C
-  \u800C\u975E\u8986\u76D6\u539F\u6709\u8BB0\u5F55\u3002\u8FD9\u4FDD\u8BC1\u4E86\u56DE\u6EDA\u80FD\u529B\u548C\u5BA1\u8BA1\u8FFD\u8E2A\u3002
+  元数据层的变更必须是**不可变的（immutable）**：每次修改生成新版本快照，
+  而非覆盖原有记录。这保证了回滚能力和审计追踪。
 </Callout>
 
-## Schema \u540C\u6B65\u5C42\uFF08Schema Sync Layer\uFF09
+## Schema 同步层（Schema Sync Layer）
 
-\u5143\u6570\u636E\u53D8\u66F4\u540E\uFF0C\u9700\u8981\u5C06\u903B\u8F91\u7ED3\u6784\u540C\u6B65\u5230\u7269\u7406\u6570\u636E\u5E93\u3002\u6838\u5FC3\u662F **Diff \u7B97\u6CD5**\uFF1A
+元数据变更后，需要将逻辑结构同步到物理数据库。核心是 **Diff 算法**：
 
 ```mermaid
 sequenceDiagram
-  participant UI as \u8BBE\u8BA1\u5668 UI
-  participant Meta as \u5143\u6570\u636E\u5C42
-  participant Diff as Diff \u5F15\u64CE
-  participant DB as \u6570\u636E\u5E93
+  participant UI as "设计器 UI"
+  participant Meta as "元数据层"
+  participant Diff as "Diff 引擎"
+  participant DB as "数据库"
 
-  UI->>Meta: \u4FDD\u5B58\u6A21\u578B\u53D8\u66F4
-  Meta->>Diff: \u63D0\u4EA4\u65B0\u7248\u672C Meta
-  Diff->>Diff: \u4E0E\u4E0A\u4E00\u7248\u672C Diff
-  Diff->>DB: \u751F\u6210 ALTER TABLE / CREATE TABLE
-  DB-->>Meta: \u786E\u8BA4\u540C\u6B65\u5B8C\u6210
-  Meta-->>UI: \u8FD4\u56DE\u65B0\u7248\u672C\u53F7
+  UI->>Meta: 保存模型变更
+  Meta->>Diff: 提交新版本 Meta
+  Diff->>Diff: 与上一版本 Diff
+  Diff->>DB: 生成 ALTER TABLE / CREATE TABLE
+  DB-->>Meta: 确认同步完成
+  Meta-->>UI: 返回新版本号
 ```
 
-### Diff \u5F15\u64CE\u7684\u8FB9\u754C\u60C5\u51B5
+### Diff 引擎的边界情况
 
 <Callout type="warning">
-  \u4EE5\u4E0B\u64CD\u4F5C\u9700\u8981\u7279\u522B\u5904\u7406\uFF0C\u907F\u514D\u6570\u636E\u4E22\u5931\uFF1A
+  以下操作需要特别处理，避免数据丢失：
 
-  - **\u5B57\u6BB5\u91CD\u547D\u540D**\uFF1A\u7CFB\u7EDF\u65E0\u6CD5\u533A\u5206\u201C\u5220\u9664\u65E7\u5B57\u6BB5 + \u65B0\u589E\u5B57\u6BB5\u201D\u4E0E\u201C\u91CD\u547D\u540D\u201D\uFF0C
-    \u9700\u8981\u5F15\u5165 `fieldId` \u4F5C\u4E3A\u7A33\u5B9A\u6807\u8BC6\u7B26
-  - **\u7C7B\u578B\u53D8\u66F4**\uFF1A`text \u2192 number` \u7B49\u7834\u574F\u6027\u53D8\u66F4\u9700\u8981\u7528\u6237\u663E\u5F0F\u786E\u8BA4
-  - **\u5FC5\u586B\u5B57\u6BB5\u65B0\u589E**\uFF1A\u5386\u53F2\u8BB0\u5F55\u7684\u9ED8\u8BA4\u503C\u586B\u5145\u7B56\u7565\u5FC5\u987B\u660E\u786E
+  - **字段重命名**：系统无法区分"删除旧字段 + 新增字段"与"重命名"，
+    需要引入 `fieldId` 作为稳定标识符
+  - **类型变更**：`text → number` 等破坏性变更需要用户显式确认
+  - **必填字段新增**：历史记录的默认值填充策略必须明确
 </Callout>
 
-## \u8FD0\u884C\u65F6\u5C42\uFF08Runtime Layer\uFF09
+## 运行时层（Runtime Layer）
 
 ```mermaid
 graph LR
-  subgraph \u8F93\u5165
-    M[ModelMeta v3]
-    U[\u7528\u6237\u64CD\u4F5C]
+  subgraph "输入"
+    M["ModelMeta v3"]
+    U["用户操作"]
   end
 
-  subgraph \u8FD0\u884C\u65F6\u5F15\u64CE
-    R[\u8868\u5355\u6E32\u67D3\u5668]
-    V[\u6821\u9A8C\u5668]
-    P[\u6743\u9650\u8FC7\u6EE4]
-    C[CRUD \u6267\u884C\u5668]
+  subgraph "运行时引擎"
+    R["表单渲染器"]
+    V["校验器"]
+    P["权限过滤"]
+    C["CRUD 执行器"]
   end
 
-  subgraph \u8F93\u51FA
-    HTML[\u6E32\u67D3 HTML]
-    SQL[\u6267\u884C SQL]
+  subgraph "输出"
+    HTML["渲染 HTML"]
+    SQL["执行 SQL"]
   end
 
   M --> R
@@ -152,13 +152,13 @@ graph LR
   C --> SQL
 ```
 
-## \u8BBE\u8BA1\u539F\u5219\u603B\u7ED3
+## 设计原则总结
 
-| \u5C42\u7EA7 | \u6838\u5FC3\u804C\u8D23 | \u5173\u952E\u7EA6\u675F |
+| 层级 | 核心职责 | 关键约束 |
 |------|----------|----------|
-| \u5143\u6570\u636E\u5C42 | \u63CF\u8FF0\u7ED3\u6784 | \u4E0D\u53EF\u53D8\uFF0C\u6709\u7248\u672C |
-| Schema \u540C\u6B65\u5C42 | \u7ED3\u6784\u843D\u5730 | \u5E42\u7B49\uFF0C\u53EF\u56DE\u6EDA |
-| \u8FD0\u884C\u65F6\u5C42 | \u6267\u884C\u903B\u8F91 | \u65E0\u786C\u7F16\u7801\uFF0C\u7EAF\u6D88\u8D39 |
+| 元数据层 | 描述结构 | 不可变，有版本 |
+| Schema 同步层 | 结构落地 | 幂等，可回滚 |
+| 运行时层 | 执行逻辑 | 无硬编码，纯消费 |
 
-\u8FD9\u4E09\u5C42\u4E4B\u95F4\u7684\u4F9D\u8D56\u662F**\u5355\u5411\u7684**\uFF1A\u5143\u6570\u636E\u5C42 \u2192 Schema \u540C\u6B65\u5C42 \u2192 \u8FD0\u884C\u65F6\u5C42\u3002
-\u4EFB\u4F55\u53CD\u5411\u4F9D\u8D56\u90FD\u662F\u67B6\u6784\u8150\u5316\u7684\u4FE1\u53F7\u3002
+这三层之间的依赖是**单向的**：元数据层 → Schema 同步层 → 运行时层。
+任何反向依赖都是架构腐化的信号。

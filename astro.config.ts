@@ -11,6 +11,7 @@ import {
   transformerNotationWordHighlight,
 } from "@shikijs/transformers";
 import { transformerFileName } from "./src/utils/transformers/fileName";
+import { transformerMermaidPassthrough } from "./src/utils/transformers/mermaidPassthrough";
 import { SITE } from "./src/config";
 
 // https://astro.build/config
@@ -41,6 +42,7 @@ export default defineConfig({
       defaultColor: false,
       wrap: false,
       transformers: [
+        transformerMermaidPassthrough(),
         transformerFileName({ style: "v2", hideDot: false }),
         transformerNotationHighlight(),
         transformerNotationWordHighlight(),
