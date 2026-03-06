@@ -1,7 +1,7 @@
 name: Deploy to ECS
 
 on:
-  workflow_dispatch:  # 仅手动触发：Actions 页面 → Run workflow
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -17,32 +17,25 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      # rehype-mermaid 需要 Playwright Chromium
-      - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
-
       - name: Build
         run: bun run build
 
-      - name: Generate Pagefind search index
-        run: bunx pagefind --site dist
-
-      # 构建 Docker 镜像
       - name: Build Docker image
         run: docker build -t my-blog:latest .
 
-      # 将代码传输到 ECS（deploy 用户，写入 /opt/my-blog）
-      - name: Transfer files to ECS
+      - name: Save Docker image
+        run: docker save my-blog:latest | gzip > my-blog.tar.gz
+
+      - name: Transfer image to ECS
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.ECS_HOST }}
           username: deploy
           port: 22852
           key: ${{ secrets.ECS_SSH_KEY }}
-          source: "."
+          source: "my-blog.tar.gz"
           target: "/opt/my-blog"
 
-      # SSH 到 ECS，重新构建并启动容器
       - name: Deploy on ECS
         uses: appleboy/ssh-action@v1
         with:
@@ -53,20 +46,8 @@ jobs:
           script: |
             cd /opt/my-blog
 
-            # 安装 Bun（首次执行，已安装则跳过）
-            command -v bun || curl -fsSL https://bun.sh/install | bash
-            export PATH="$HOME/.bun/bin:$PATH"
+            docker load < my-blog.tar.gz
 
-            # 安装依赖并构建
-            bun install
-            bunx playwright install --with-deps chromium
-            bun run build
-            bunx pagefind --site dist
-
-            # 构建 Docker 镜像
-            docker build -t my-blog:latest .
-
-            # 停止旧容器，启动新容器
             docker stop my-blog 2>/dev/null || true
             docker rm   my-blog 2>/dev/null || true
             docker run -d \
@@ -75,5 +56,5 @@ jobs:
               --restart unless-stopped \
               my-blog:latest
 
-            # 清理旧镜像，释放磁盘空间
+            rm -f my-blog.tar.gz
             docker image prune -f

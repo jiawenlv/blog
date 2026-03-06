@@ -17,42 +17,7 @@ import Callout from "@/components/Callout.astro";
 
 构建一个低代码平台，核心挑战是如何让**用户的可视化配置**最终落地为**可靠的数据模型和执行逻辑**。
 
-我们将整个系统拆解为三层：
-
-```mermaid
-graph TD
-  subgraph "用户层"
-    A["可视化配置 UI"]
-    B["表单 / 流程设计器"]
-  end
-
-  subgraph "元数据层"
-    C["模型定义 ModelMeta"]
-    D["字段定义 FieldMeta"]
-    E["关系定义 RelationMeta"]
-  end
-
-  subgraph "Schema 同步层"
-    F["Diff 引擎"]
-    G["Migration 生成器"]
-    H["版本管理"]
-  end
-
-  subgraph "运行时层"
-    I["动态表单渲染"]
-    J["数据 CRUD 引擎"]
-    K["权限过滤器"]
-  end
-
-  A --> C
-  B --> C
-  C --> F
-  F --> G
-  G --> H
-  H --> I
-  H --> J
-  H --> K
-```
+我们将整个系统拆解为三层：**元数据层**、**Schema 同步层**、**运行时层**。
 
 ## 元数据层（Metadata Layer）
 
@@ -93,22 +58,7 @@ type FieldType =
 
 ## Schema 同步层（Schema Sync Layer）
 
-元数据变更后，需要将逻辑结构同步到物理数据库。核心是 **Diff 算法**：
-
-```mermaid
-sequenceDiagram
-  participant UI as "设计器 UI"
-  participant Meta as "元数据层"
-  participant Diff as "Diff 引擎"
-  participant DB as "数据库"
-
-  UI->>Meta: 保存模型变更
-  Meta->>Diff: 提交新版本 Meta
-  Diff->>Diff: 与上一版本 Diff
-  Diff->>DB: 生成 ALTER TABLE / CREATE TABLE
-  DB-->>Meta: 确认同步完成
-  Meta-->>UI: 返回新版本号
-```
+元数据变更后，需要将逻辑结构同步到物理数据库。核心是 **Diff 算法**：设计器 UI 保存模型变更 → 元数据层提交新版本 → Diff 引擎与上一版本比对 → 生成 ALTER/CREATE TABLE → 数据库确认同步 → 返回新版本号。
 
 ### Diff 引擎的边界情况
 
@@ -123,34 +73,7 @@ sequenceDiagram
 
 ## 运行时层（Runtime Layer）
 
-```mermaid
-graph LR
-  subgraph "输入"
-    M["ModelMeta v3"]
-    U["用户操作"]
-  end
-
-  subgraph "运行时引擎"
-    R["表单渲染器"]
-    V["校验器"]
-    P["权限过滤"]
-    C["CRUD 执行器"]
-  end
-
-  subgraph "输出"
-    HTML["渲染 HTML"]
-    SQL["执行 SQL"]
-  end
-
-  M --> R
-  M --> V
-  M --> P
-  U --> V
-  V --> C
-  P --> C
-  R --> HTML
-  C --> SQL
-```
+运行时引擎接收 ModelMeta 和用户操作作为输入，经过表单渲染器、校验器、权限过滤和 CRUD 执行器处理，最终输出渲染 HTML 和执行 SQL。
 
 ## 设计原则总结
 
