@@ -1,0 +1,87 @@
+---
+import { useTranslations } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+
+type Heading = {
+  depth: number;
+  slug: string;
+  text: string;
+};
+
+type Props = {
+  lang?: Lang;
+  headings: Heading[];
+};
+
+const { lang = defaultLang, headings } = Astro.props;
+const t = useTranslations(lang);
+
+// Only show h2 and h3
+const filteredHeadings = headings.filter(h => h.depth >= 2 && h.depth <= 3);
+---
+
+{
+  filteredHeadings.length > 0 && (
+    <aside class="hidden xl:block absolute left-full top-0 bottom-0 ms-8 w-56" data-pagefind-ignore>
+      <div class="sticky top-20">
+        <h2 class="mb-3 text-sm font-semibold text-foreground/90">
+          {t("post.toc")}
+        </h2>
+        <nav>
+          <ul class="space-y-1 text-[13px] leading-snug">
+            {filteredHeadings.map(heading => (
+              <li
+                class:list={[
+                  heading.depth === 3 && "ms-3",
+                ]}
+              >
+                <a
+                  href={`#${heading.slug}`}
+                  class="toc-link block py-0.5 text-foreground/50 no-underline transition-colors hover:text-accent"
+                >
+                  {heading.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </aside>
+  )
+}
+
+<script is:inline data-astro-rerun>
+  function initTocHighlight() {
+    const tocLinks = document.querySelectorAll('.toc-link');
+    if (!tocLinks.length) return;
+
+    const headingEls = Array.from(tocLinks)
+      .map(link => {
+        const id = link.getAttribute('href')?.slice(1);
+        return id ? document.getElementById(id) : null;
+      })
+      .filter(Boolean);
+
+    function updateActive() {
+      let activeId = '';
+      for (const heading of headingEls) {
+        if (heading.getBoundingClientRect().top <= 100) {
+          activeId = heading.id;
+        } else {
+          break;
+        }
+      }
+      tocLinks.forEach(link => {
+        if (link.getAttribute('href') === `#${activeId}`) {
+          link.classList.add('!text-accent', 'font-medium');
+        } else {
+          link.classList.remove('!text-accent', 'font-medium');
+        }
+      });
+    }
+
+    window.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
+  }
+  initTocHighlight();
+</script>

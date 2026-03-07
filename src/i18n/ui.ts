@@ -59,6 +59,7 @@ export const ui = {
     "post.nextPost": "Next Post",
     "post.codeCopy": "Copy",
     "post.codeCopied": "Copied",
+    "post.toc": "Table of Contents",
 
     // Back buttons
     "back.goBack": "Go back",
@@ -144,6 +145,7 @@ export const ui = {
     "post.nextPost": "下一篇",
     "post.codeCopy": "复制",
     "post.codeCopied": "已复制",
+    "post.toc": "目录",
 
     // Back buttons
     "back.goBack": "返回",
