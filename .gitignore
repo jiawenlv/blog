@@ -25,4 +25,7 @@ pnpm-debug.log*
 
 # pagefind
 
-public/pagefind.playwright-mcp/
+public/pagefind/
+
+# playwright mcp
+.playwright-mcp/
