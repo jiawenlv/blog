@@ -1,0 +1,18 @@
+---
+import { getCollection } from "astro:content";
+import ProjectDetailPage from "@/components/pages/ProjectDetailPage.astro";
+import { getProjectsByLang } from "@/utils/getPostsByLang";
+
+export async function getStaticPaths() {
+  const projects = await getCollection("projects", ({ data }) => !data.draft);
+  const enProjects = getProjectsByLang(projects, "en");
+  return enProjects.map(project => ({
+    params: { slug: project.id },
+    props: { project },
+  }));
+}
+
+const { project } = Astro.props;
+---
+
+<ProjectDetailPage lang="en" {project} />

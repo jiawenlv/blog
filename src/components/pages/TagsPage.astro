@@ -1,0 +1,35 @@
+---
+import { getCollection } from "astro:content";
+import Main from "@/layouts/Main.astro";
+import Layout from "@/layouts/Layout.astro";
+import Tag from "@/components/Tag.astro";
+import Header from "@/components/Header.astro";
+import Footer from "@/components/Footer.astro";
+import getUniqueTags from "@/utils/getUniqueTags";
+import { getPostsByLang } from "@/utils/getPostsByLang";
+import { SITE } from "@/config";
+import { useTranslations } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+
+type Props = {
+  lang?: Lang;
+};
+
+const { lang = defaultLang } = Astro.props;
+const t = useTranslations(lang);
+
+const posts = await getCollection("blog");
+const langPosts = getPostsByLang(posts, lang);
+
+let tags = getUniqueTags(langPosts);
+---
+
+<Layout {lang} title={`${t("tags.title")} | ${SITE.title}`}>
+  <Header {lang} />
+  <Main {lang} pageTitle={t("tags.title")} pageDesc={t("tags.desc")}>
+    <ul class="flex flex-wrap gap-6">
+      {tags.map(({ tag, tagName }) => <Tag {lang} {tag} {tagName} />)}
+    </ul>
+  </Main>
+  <Footer {lang} />
+</Layout>

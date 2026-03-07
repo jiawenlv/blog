@@ -2,6 +2,15 @@
 import IconChevronLeft from "@/assets/icons/IconChevronLeft.svg";
 import LinkButton from "./LinkButton.astro";
 import { SITE } from "@/config";
+import { useTranslations, getLocalizedPath } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+
+type Props = {
+  lang?: Lang;
+};
+
+const { lang = defaultLang } = Astro.props;
+const t = useTranslations(lang);
 ---
 
 {
@@ -9,11 +18,11 @@ import { SITE } from "@/config";
     <div class="app-layout flex items-center justify-start">
       <LinkButton
         id="back-button"
-        href="/"
+        href={getLocalizedPath("/", lang)}
         class="focus-outline -ms-2 mt-8 mb-2 hover:text-foreground/75"
       >
         <IconChevronLeft class="inline-block size-6 rtl:rotate-180" />
-        <span>Go back</span>
+        <span>{t("back.goBack")}</span>
       </LinkButton>
     </div>
   )

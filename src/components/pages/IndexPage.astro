@@ -1,0 +1,104 @@
+---
+import { getCollection } from "astro:content";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Footer from "@/components/Footer.astro";
+import Socials from "@/components/Socials.astro";
+import LinkButton from "@/components/LinkButton.astro";
+import Card from "@/components/Card.astro";
+import getSortedPosts from "@/utils/getSortedPosts";
+import { getPostsByLang } from "@/utils/getPostsByLang";
+import IconRss from "@/assets/icons/IconRss.svg";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+import { SITE } from "@/config";
+import { useTranslations, getLocalizedPath } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+
+type Props = {
+  lang?: Lang;
+};
+
+const { lang = defaultLang } = Astro.props;
+const t = useTranslations(lang);
+
+const posts = await getCollection("blog");
+const langPosts = getPostsByLang(posts, lang);
+
+const sortedPosts = getSortedPosts(langPosts);
+const featuredPosts = sortedPosts.filter(({ data }) => data.featured);
+const recentPosts = sortedPosts.filter(({ data }) => !data.featured);
+---
+
+<Layout {lang}>
+  <Header {lang} />
+  <main id="main-content" data-layout="index" class="app-layout">
+    <section id="hero" class:list={["pt-8 pb-6", "border-b border-border"]}>
+      <p class="my-4">
+        {t("hero.description")}
+      </p>
+      <div class="flex items-center gap-1">
+        <Socials />
+        <LinkButton
+          href={getLocalizedPath("/rss.xml", lang)}
+          class="p-2 hover:rotate-6 sm:p-1"
+          title="RSS Feed"
+          target="_blank"
+        >
+          <IconRss class="inline-block size-6 scale-125 stroke-current stroke-2 opacity-90" />
+          <span class="sr-only">RSS Feed</span>
+        </LinkButton>
+      </div>
+    </section>
+
+    {
+      featuredPosts.length > 0 && (
+        <section
+          id="featured"
+          class:list={[
+            "pt-12 pb-6",
+            { "border-b border-border": recentPosts.length > 0 },
+          ]}
+        >
+          <h2 class="text-2xl font-semibold tracking-wide">{t("section.featured")}</h2>
+          <ul>
+            {featuredPosts.map(data => (
+              <Card {lang} variant="h3" {...data} />
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    {
+      recentPosts.length > 0 && (
+        <section id="recent-posts" class="pt-12 pb-6">
+          <h2 class="text-2xl font-semibold tracking-wide">{t("section.recentPosts")}</h2>
+          <ul>
+            {recentPosts.map(
+              (data, index) =>
+                index < SITE.postPerIndex && <Card {lang} variant="h3" {...data} />
+            )}
+          </ul>
+        </section>
+      )
+    }
+
+    <div class="my-8 text-center">
+      <LinkButton href={getLocalizedPath("/posts/", lang)}>
+        {t("link.allPosts")}
+        <IconArrowRight class="inline-block rtl:-rotate-180" />
+      </LinkButton>
+    </div>
+  </main>
+  <Footer {lang} />
+</Layout>
+
+<script>
+  document.addEventListener("astro:page-load", () => {
+    const indexLayout = (document.querySelector("#main-content") as HTMLElement)
+      ?.dataset?.layout;
+    if (indexLayout) {
+      sessionStorage.setItem("backUrl", "/");
+    }
+  });
+</script>

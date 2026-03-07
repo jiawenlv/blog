@@ -2,14 +2,18 @@
 import type { CollectionEntry } from "astro:content";
 import IconEdit from "@/assets/icons/IconEdit.svg";
 import { SITE } from "@/config";
+import { useTranslations } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
 
 type Props = {
+  lang?: Lang;
   hideEditPost?: CollectionEntry<"blog">["data"]["hideEditPost"];
   class?: string;
   post: CollectionEntry<"blog">;
 };
 
-const { hideEditPost, post, class: className = "" } = Astro.props;
+const { lang = defaultLang, hideEditPost, post, class: className = "" } = Astro.props;
+const t = useTranslations(lang);
 
 const href = `${SITE.editPost.url}${post.filePath}`;
 const showEditPost =
@@ -28,7 +32,7 @@ const showEditPost =
       ]}
     >
       <IconEdit class="inline-block" />
-      <span>{SITE.editPost.text}</span>
+      <span>{t("post.editPage")}</span>
     </a>
   )
 }

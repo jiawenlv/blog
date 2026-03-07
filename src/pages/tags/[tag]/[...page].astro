@@ -11,12 +11,15 @@ import getUniqueTags from "@/utils/getUniqueTags";
 import getPostsByTag from "@/utils/getPostsByTag";
 import { SITE } from "@/config";
 
+const lang = "zh";
+
 export async function getStaticPaths({ paginate }: GetStaticPathsOptions) {
   const posts = await getCollection("blog");
-  const tags = getUniqueTags(posts);
+  const zhPosts = posts.filter(p => (p.data.lang ?? "zh") === "zh");
+  const tags = getUniqueTags(zhPosts);
 
   return tags.flatMap(({ tag, tagName }) => {
-    const tagPosts = getPostsByTag(posts, tag);
+    const tagPosts = getPostsByTag(zhPosts, tag);
 
     return paginate(tagPosts, {
       params: { tag },
@@ -31,20 +34,21 @@ const { tag } = params;
 const { page, tagName } = Astro.props;
 ---
 
-<Layout title={`Tag: ${tagName} | ${SITE.title}`}>
-  <Header />
+<Layout {lang} title={`Tag: ${tagName} | ${SITE.title}`}>
+  <Header {lang} />
   <Main
+    {lang}
     pageTitle={[`Tag:`, `${tagName}`]}
     titleTransition={tag}
     pageDesc={`All the articles with the tag "${tagName}".`}
   >
     <h1 slot="title" transition:name={tag}>{`Tag:${tag}`}</h1>
     <ul>
-      {page.data.map(data => <Card {...data} />)}
+      {page.data.map(data => <Card {lang} {...data} />)}
     </ul>
   </Main>
 
-  <Pagination {page} />
+  <Pagination {lang} {page} />
 
-  <Footer noMarginTop={page.lastPage > 1} />
+  <Footer {lang} noMarginTop={page.lastPage > 1} />
 </Layout>

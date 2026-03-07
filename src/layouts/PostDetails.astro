@@ -14,13 +14,35 @@ import { slugifyStr } from "@/utils/slugify";
 import IconChevronLeft from "@/assets/icons/IconChevronLeft.svg";
 import IconChevronRight from "@/assets/icons/IconChevronRight.svg";
 import { SITE } from "@/config";
+import { useTranslations, getLocalizedPath } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+import { getCollection } from "astro:content";
 
 type Props = {
+  lang?: Lang;
   post: CollectionEntry<"blog">;
   posts: CollectionEntry<"blog">[];
 };
 
-const { post, posts } = Astro.props;
+const { lang = defaultLang, post, posts } = Astro.props;
+const t = useTranslations(lang);
+
+// Compute the language switch URL for this post
+const targetLang = lang === "zh" ? "en" : "zh";
+let postSwitchUrl: string | undefined;
+if (post.data.translationKey) {
+  const allPosts = await getCollection("blog", ({ data }) => !data.draft);
+  const translatedPost = allPosts.find(
+    p => p.data.translationKey === post.data.translationKey && p.data.lang === targetLang
+  );
+  if (translatedPost) {
+    postSwitchUrl = getLocalizedPath(getPath(translatedPost.id, translatedPost.filePath), targetLang);
+  }
+}
+// Fallback to homepage of target language if no translation found
+if (!postSwitchUrl) {
+  postSwitchUrl = getLocalizedPath("/", targetLang);
+}
 
 const {
   title,
@@ -57,7 +79,8 @@ const ogImage = ogImageUrl
   : undefined;
 
 const layoutProps = {
-  title: `${title} | ${SITE.title}`,
+  lang,
+  title: `${title} | ${t("site.title")}`,
   author,
   description,
   pubDatetime,
@@ -83,12 +106,15 @@ const nextPost =
 ---
 
 <Layout {...layoutProps}>
-  <Header />
-  <BackButton />
+  <Header {lang} switchUrl={postSwitchUrl} />
+  <BackButton {lang} />
   <main
     id="main-content"
     class:list={["app-layout pb-12", { "mt-8": !SITE.showBackButton }]}
     data-pagefind-body
+    data-pagefind-filter={`lang:${lang}`}
+    data-copy-label={t("post.codeCopy")}
+    data-copied-label={t("post.codeCopied")}
   >
     <h1
       transition:name={slugifyStr(title.replaceAll(".", "-"))}
@@ -97,7 +123,7 @@ const nextPost =
       {title}
     </h1>
     <div class="my-2 flex items-center gap-2">
-      <Datetime {pubDatetime} {modDatetime} {timezone} size="lg" />
+      <Datetime {lang} {pubDatetime} {modDatetime} {timezone} size="lg" />
       <span
         aria-hidden="true"
         class:list={[
@@ -105,7 +131,7 @@ const nextPost =
           { hidden: !SITE.editPost.enabled || hideEditPost },
         ]}>|</span
       >
-      <EditPost {hideEditPost} {post} class="max-sm:hidden" />
+      <EditPost {lang} {hideEditPost} {post} class="max-sm:hidden" />
     </div>
     <article
       id="article"
@@ -116,15 +142,15 @@ const nextPost =
 
     <hr class="my-8 border-dashed" />
 
-    <EditPost class="sm:hidden" {hideEditPost} {post} />
+    <EditPost {lang} class="sm:hidden" {hideEditPost} {post} />
 
     <ul class="mt-4 mb-8 flex flex-wrap gap-4 sm:my-8">
-      {tags.map(tag => <Tag tag={slugifyStr(tag)} tagName={tag} size="sm" />)}
+      {tags.map(tag => <Tag {lang} tag={slugifyStr(tag)} tagName={tag} size="sm" />)}
     </ul>
 
-    <BackToTopButton />
+    <BackToTopButton {lang} />
 
-    <ShareLinks />
+    <ShareLinks {lang} />
 
     <hr class="my-6 border-dashed" />
 
@@ -133,12 +159,12 @@ const nextPost =
       {
         prevPost && (
           <a
-            href={getPath(prevPost.id, prevPost.filePath)}
+            href={getLocalizedPath(getPath(prevPost.id, prevPost.filePath), lang)}
             class="flex w-full gap-1 hover:opacity-75"
           >
             <IconChevronLeft class="inline-block flex-none rtl:rotate-180" />
             <div>
-              <span>Previous Post</span>
+              <span>{t("post.prevPost")}</span>
               <div class="text-sm text-accent/85">{prevPost.title}</div>
             </div>
           </a>
@@ -147,11 +173,11 @@ const nextPost =
       {
         nextPost && (
           <a
-            href={getPath(nextPost.id, nextPost.filePath)}
+            href={getLocalizedPath(getPath(nextPost.id, nextPost.filePath), lang)}
             class="flex w-full justify-end gap-1 text-end hover:opacity-75 sm:col-start-2"
           >
             <div>
-              <span>Next Post</span>
+              <span>{t("post.nextPost")}</span>
               <div class="text-sm text-accent/85">{nextPost.title}</div>
             </div>
             <IconChevronRight class="inline-block flex-none rtl:rotate-180" />
@@ -160,7 +186,7 @@ const nextPost =
       }
     </div>
   </main>
-  <Footer />
+  <Footer {lang} />
 </Layout>
 
 <script is:inline data-astro-rerun>
@@ -230,7 +256,10 @@ const nextPost =
   /** Attaches copy buttons to code blocks in the document,
    * allowing users to copy code easily. */
   function attachCopyButtons() {
-    const copyButtonLabel = "Copy";
+    const mainContent = document.getElementById("main-content");
+    const copyLabel = mainContent?.dataset?.copyLabel || "Copy";
+    const copiedLabel = mainContent?.dataset?.copiedLabel || "Copied";
+
     const codeBlocks = Array.from(document.querySelectorAll("pre"));
 
     for (const codeBlock of codeBlocks) {
@@ -249,7 +278,7 @@ const nextPost =
 
       const copyButton = document.createElement("button");
       copyButton.className = `copy-code absolute end-3 ${topClass} rounded bg-muted border border-muted px-2 py-1 text-xs leading-4 text-foreground font-medium`;
-      copyButton.innerHTML = copyButtonLabel;
+      copyButton.innerHTML = copyLabel;
       codeBlock.setAttribute("tabindex", "0");
       codeBlock.appendChild(copyButton);
 
@@ -269,10 +298,10 @@ const nextPost =
       await navigator.clipboard.writeText(text ?? "");
 
       // visual feedback that task is completed
-      button.innerText = "Copied";
+      button.innerText = copiedLabel;
 
       setTimeout(() => {
-        button.innerText = copyButtonLabel;
+        button.innerText = copyLabel;
       }, 700);
     }
   }

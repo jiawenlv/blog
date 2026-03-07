@@ -1,19 +1,21 @@
 ---
 import Breadcrumb from "@/components/Breadcrumb.astro";
 import { SITE } from "@/config";
+import { defaultLang, type Lang } from "@/i18n/ui";
 
 type StringTitle = { pageTitle: string };
 type ArrayTitle = { pageTitle: [string, string]; titleTransition: string };
 
-type Props = (StringTitle | ArrayTitle) & { pageDesc?: string };
+type Props = (StringTitle | ArrayTitle) & { lang?: Lang; pageDesc?: string };
 
 const { props } = Astro;
+const lang = props.lang ?? defaultLang;
 
 const backUrl = SITE.showBackButton ? Astro.url.pathname : "/";
 ---
 
-<Breadcrumb />
-<main data-backUrl={backUrl} id="main-content" class="app-layout pb-4">
+<Breadcrumb {lang} />
+<main data-backUrl={backUrl} id="main-content" class="app-layout pb-4" data-pagefind-filter={`lang:${lang}`}>
   {
     "titleTransition" in props ? (
       <h1 class="text-2xl font-semibold sm:text-3xl">

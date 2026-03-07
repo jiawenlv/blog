@@ -3,9 +3,12 @@ import { Font } from "astro:assets";
 import { ClientRouter } from "astro:transitions";
 import { PUBLIC_GOOGLE_SITE_VERIFICATION } from "astro:env/client";
 import { SITE } from "@/config";
+import { useTranslations, getLocalizedPath } from "@/i18n/utils";
+import type { Lang } from "@/i18n/ui";
 import "@/styles/global.css";
 
 type Props = {
+  lang?: Lang;
   title?: string;
   author?: string;
   profile?: string;
@@ -18,10 +21,9 @@ type Props = {
 };
 
 const {
-  title = SITE.title,
+  lang = "zh",
   author = SITE.author,
   profile = SITE.profile,
-  description = SITE.desc,
   ogImage = SITE.ogImage ? `/${SITE.ogImage}` : "/og.png",
   canonicalURL = new URL(Astro.url.pathname, Astro.url),
   pubDatetime,
@@ -29,7 +31,15 @@ const {
   scrollSmooth = false,
 } = Astro.props;
 
+const t = useTranslations(lang);
+const title = Astro.props.title ?? t("site.title");
+const description = Astro.props.description ?? t("site.desc");
+
 const socialImageURL = new URL(ogImage, Astro.url);
+
+// Strip lang prefix to get the base path for hreflang computation
+const rawPath = Astro.url.pathname;
+const basePath = lang === "en" ? rawPath.replace(/^\/en/, "") || "/" : rawPath;
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -51,7 +61,7 @@ const structuredData = {
 <!doctype html>
 <html
   dir={SITE.dir}
-  lang=`${SITE.lang ?? "en"}`
+  lang={lang}
   class={`${scrollSmooth && "scroll-smooth"}`}
 >
   <head>
@@ -73,6 +83,11 @@ const structuredData = {
     <meta name="description" content={description} />
     <meta name="author" content={author} />
     <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <!-- hreflang alternate links -->
+    <link rel="alternate" hreflang="zh" href={new URL(getLocalizedPath(basePath, "zh"), Astro.url)} />
+    <link rel="alternate" hreflang="en" href={new URL(getLocalizedPath(basePath, "en"), Astro.url)} />
+    <link rel="alternate" hreflang="x-default" href={new URL(basePath, Astro.url)} />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:title" content={title} />
@@ -113,20 +128,16 @@ const structuredData = {
     />
 
     <!-- Enable RSS feed auto-discovery  -->
-    <!-- https://docs.astro.build/en/recipes/rss/#enabling-rss-feed-auto-discovery -->
     <link
       rel="alternate"
       type="application/rss+xml"
-      title={SITE.title}
-      href={new URL("rss.xml", Astro.site)}
+      title={t("site.title")}
+      href={new URL(lang === "en" ? "en/rss.xml" : "rss.xml", Astro.site)}
     />
 
     <meta name="theme-color" content="" />
 
     {
-      // If PUBLIC_GOOGLE_SITE_VERIFICATION is set in the environment variable,
-      // include google-site-verification tag in the heading
-      // Learn more: https://support.google.com/webmasters/answer/9008080#meta_tag_verification&zippy=%2Chtml-tag
       PUBLIC_GOOGLE_SITE_VERIFICATION && (
         <meta
           name="google-site-verification"

@@ -7,6 +7,17 @@ import IconSunHigh from "@/assets/icons/IconSunHigh.svg";
 import IconMenuDeep from "@/assets/icons/IconMenuDeep.svg";
 import LinkButton from "./LinkButton.astro";
 import { SITE } from "@/config";
+import { useTranslations, getLocalizedPath } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
+
+type Props = {
+  lang?: Lang;
+  switchUrl?: string;
+};
+
+const { lang = defaultLang, switchUrl: customSwitchUrl } = Astro.props;
+const t = useTranslations(lang);
+const targetLang: Lang = lang === "zh" ? "en" : "zh";
 
 const { pathname } = Astro.url;
 
@@ -14,12 +25,21 @@ const { pathname } = Astro.url;
 const currentPath =
   pathname.endsWith("/") && pathname !== "/" ? pathname.slice(0, -1) : pathname;
 
-const isActive = (path: string) => {
-  const currentPathArray = currentPath.split("/").filter(p => p.trim());
-  const pathArray = path.split("/").filter(p => p.trim());
+// Strip /en prefix for path comparison and for building switch URL
+const pathWithoutLangPrefix = lang === "en"
+  ? currentPath.replace(/^\/en/, "") || "/"
+  : currentPath;
 
-  return currentPath === path || currentPathArray[0] === pathArray[0];
+const isActive = (path: string) => {
+  const localizedPath = getLocalizedPath(path, lang);
+  const currentSegments = pathWithoutLangPrefix.split("/").filter(p => p.trim());
+  const pathSegments = path.split("/").filter(p => p.trim());
+
+  return currentPath === localizedPath || (pathSegments.length > 0 && currentSegments[0] === pathSegments[0]);
 };
+
+// Build the switch URL: use custom URL if provided, otherwise map current path to the other language
+const switchUrl = customSwitchUrl ?? getLocalizedPath(pathWithoutLangPrefix, targetLang);
 ---
 
 <a
@@ -27,7 +47,7 @@ const isActive = (path: string) => {
   href="#main-content"
   class="absolute start-16 -top-full z-50 bg-background px-3 py-2 text-accent backdrop-blur-lg transition-all focus:top-4"
 >
-  Skip to content
+  {t("nav.skipToContent")}
 </a>
 
 <header
@@ -43,10 +63,10 @@ const isActive = (path: string) => {
     ]}
   >
     <a
-      href="/"
+      href={getLocalizedPath("/", lang)}
       class="absolute py-1 text-xl leading-8 font-semibold whitespace-nowrap sm:static sm:my-auto sm:text-2xl sm:leading-none"
     >
-      {SITE.title}
+      {t("site.title")}
     </a>
     <nav
       id="nav-menu"
@@ -55,7 +75,7 @@ const isActive = (path: string) => {
       <button
         id="menu-btn"
         class="focus-outline self-end p-2 sm:hidden"
-        aria-label="Open Menu"
+        aria-label={t("nav.openMenu")}
         aria-expanded="false"
         aria-controls="menu-items"
       >
@@ -72,52 +92,52 @@ const isActive = (path: string) => {
         ]}
       >
         <li class="col-span-2">
-          <a href="/posts" class:list={{ "active-nav": isActive("/posts") }}>
-            Posts
+          <a href={getLocalizedPath("/posts", lang)} class:list={{ "active-nav": isActive("/posts") }}>
+            {t("nav.posts")}
           </a>
         </li>
         <li class="col-span-2">
-          <a href="/tags" class:list={{ "active-nav": isActive("/tags") }}>
-            Tags
+          <a href={getLocalizedPath("/tags", lang)} class:list={{ "active-nav": isActive("/tags") }}>
+            {t("nav.tags")}
           </a>
         </li>
         <li class="col-span-2">
-          <a href="/projects" class:list={{ "active-nav": isActive("/projects") }}>
-            Projects
+          <a href={getLocalizedPath("/projects", lang)} class:list={{ "active-nav": isActive("/projects") }}>
+            {t("nav.projects")}
           </a>
         </li>
         {
           SITE.showArchives && (
             <li class="col-span-2">
               <LinkButton
-                href="/archives"
+                href={getLocalizedPath("/archives", lang)}
                 class:list={[
                   "focus-outline flex justify-center p-3 sm:p-1",
                   {
                     "active-nav [&>svg]:stroke-accent": isActive("/archives"),
                   },
                 ]}
-                title="Archives"
-                aria-label="archives"
+                title={t("nav.archives")}
+                aria-label={t("nav.archives")}
               >
                 <IconArchive class="hidden sm:inline-block" />
-                <span class="sm:sr-only">Archives</span>
+                <span class="sm:sr-only">{t("nav.archives")}</span>
               </LinkButton>
             </li>
           )
         }
         <li class="col-span-1 flex items-center justify-center">
           <LinkButton
-            href="/search"
+            href={getLocalizedPath("/search", lang)}
             class:list={[
               "focus-outline flex p-3 sm:p-1",
               { "[&>svg]:stroke-accent": isActive("/search") },
             ]}
-            title="Search"
-            aria-label="search"
+            title={t("nav.search")}
+            aria-label={t("nav.search")}
           >
             <IconSearch />
-            <span class="sr-only">Search</span>
+            <span class="sr-only">{t("nav.search")}</span>
           </LinkButton>
         </li>
         {
@@ -136,6 +156,18 @@ const isActive = (path: string) => {
             </li>
           )
         }
+        <li class="col-span-1 flex items-center justify-center">
+          <a
+            href={switchUrl}
+            class="focus-outline flex p-3 sm:p-1 hover:text-accent"
+            title={targetLang === "zh" ? "切换到中文" : "Switch to English"}
+            aria-label={targetLang === "zh" ? "切换到中文" : "Switch to English"}
+          >
+            <span class="inline-flex size-6 items-center justify-center text-lg font-medium leading-none">
+              {targetLang === "zh" ? "中" : "EN"}
+            </span>
+          </a>
+        </li>
       </ul>
     </nav>
   </div>
@@ -154,7 +186,10 @@ const isActive = (path: string) => {
       const openMenu = menuBtn.getAttribute("aria-expanded") === "true";
 
       menuBtn.setAttribute("aria-expanded", openMenu ? "false" : "true");
-      menuBtn.setAttribute("aria-label", openMenu ? "Open Menu" : "Close Menu");
+      menuBtn.setAttribute(
+        "aria-label",
+        openMenu ? "Open Menu" : "Close Menu"
+      );
 
       menuItems.classList.toggle("hidden");
       menuIcon.classList.toggle("hidden");

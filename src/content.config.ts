@@ -20,6 +20,8 @@ const blog = defineCollection({
       canonicalURL: z.string().optional(),
       hideEditPost: z.boolean().optional(),
       timezone: z.string().optional(),
+      lang: z.enum(["zh", "en"]).default("zh"),
+      translationKey: z.string().optional(),
     }),
 });
 
@@ -34,6 +36,8 @@ const projects = defineCollection({
       pubDatetime: z.date(),
       repoUrl: z.string(),
       draft: z.boolean().optional(),
+      lang: z.enum(["zh", "en"]).default("zh"),
+      translationKey: z.string().optional(),
     }),
 });
 

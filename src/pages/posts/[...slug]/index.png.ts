@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getCollection, type CollectionEntry } from "astro:content";
 import { getPath } from "@/utils/getPath";
+import { getPostsByLang } from "@/utils/getPostsByLang";
 import { generateOgImageForPost } from "@/utils/generateOgImages";
 import { SITE } from "@/config";
 
@@ -12,8 +13,9 @@ export async function getStaticPaths() {
   const posts = await getCollection("blog").then(p =>
     p.filter(({ data }) => !data.draft && !data.ogImage)
   );
+  const zhPosts = getPostsByLang(posts, "zh");
 
-  return posts.map(post => ({
+  return zhPosts.map(post => ({
     params: { slug: getPath(post.id, post.filePath, false) },
     props: post,
   }));

@@ -1,9 +1,11 @@
 ---
 title: "Blog"
-description: "My personal tech blog built with Astro 5 + AstroPaper v5 + Bun, deployed on GitHub Pages."
+description: "基于 Astro 5 + AstroPaper v5 + Bun 搭建的个人技术博客，部署在 GitHub Pages。"
 pubDatetime: 2025-03-01T00:00:00Z
 repoUrl: "https://github.com/jiawenlv/blog"
 draft: false
+lang: zh
+translationKey: "project-blog"
 ---
 
 ## Tech Stack

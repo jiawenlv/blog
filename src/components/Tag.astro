@@ -1,18 +1,21 @@
 ---
 import IconHash from "@/assets/icons/IconHash.svg";
+import { getLocalizedPath } from "@/i18n/utils";
+import { defaultLang, type Lang } from "@/i18n/ui";
 
 type Props = {
+  lang?: Lang;
   tag: string;
   tagName: string;
   size?: "sm" | "lg";
 };
 
-const { tag, tagName, size = "lg" } = Astro.props;
+const { lang = defaultLang, tag, tagName, size = "lg" } = Astro.props;
 ---
 
 <li>
   <a
-    href={`/tags/${tag}/`}
+    href={getLocalizedPath(`/tags/${tag}/`, lang)}
     transition:name={tag}
     class:list={[
       "flex items-center gap-0.5",

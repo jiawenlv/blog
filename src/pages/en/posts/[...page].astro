@@ -1,0 +1,18 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getCollection } from "astro:content";
+import PostsPage from "@/components/pages/PostsPage.astro";
+import getSortedPosts from "@/utils/getSortedPosts";
+import { getPostsByLang } from "@/utils/getPostsByLang";
+import { SITE } from "@/config";
+
+export const getStaticPaths = (async ({ paginate }) => {
+  const posts = await getCollection("blog", ({ data }) => !data.draft);
+  const langPosts = getPostsByLang(posts, "en");
+  return paginate(getSortedPosts(langPosts), { pageSize: SITE.postPerPage });
+}) satisfies GetStaticPaths;
+
+const { page } = Astro.props;
+---
+
+<PostsPage lang="en" {page} />
