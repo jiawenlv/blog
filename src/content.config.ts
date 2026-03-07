@@ -23,4 +23,18 @@ const blog = defineCollection({
     }),
 });
 
-export const collections = { blog };
+export const PROJECT_PATH = "src/data/projects";
+
+const projects = defineCollection({
+  loader: glob({ pattern: "**/[^_]*.{md,mdx}", base: `./${PROJECT_PATH}` }),
+  schema: () =>
+    z.object({
+      title: z.string(),
+      description: z.string(),
+      pubDatetime: z.date(),
+      repoUrl: z.string(),
+      draft: z.boolean().optional(),
+    }),
+});
+
+export const collections = { blog, projects };

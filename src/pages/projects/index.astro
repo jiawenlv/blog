@@ -1,0 +1,45 @@
+---
+import { getCollection } from "astro:content";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Footer from "@/components/Footer.astro";
+import Breadcrumb from "@/components/Breadcrumb.astro";
+import { SITE } from "@/config";
+
+const projects = await getCollection("projects", ({ data }) => !data.draft);
+const sortedProjects = projects.sort(
+  (a, b) =>
+    b.data.pubDatetime.valueOf() - a.data.pubDatetime.valueOf()
+);
+---
+
+<Layout title={`Projects | ${SITE.title}`}>
+  <Header />
+  <Breadcrumb />
+  <main id="main-content" class="app-layout">
+    <section class="mb-28 max-w-app">
+      <h1 class="text-2xl font-bold tracking-wider sm:text-3xl">Projects</h1>
+      <p class="mt-2 mb-8 opacity-80">A collection of my open source projects.</p>
+      <ul>
+        {
+          sortedProjects.map(project => (
+            <li class="my-6">
+              <a
+                href={`/projects/${project.id}`}
+                class:list={[
+                  "inline-block text-lg font-medium text-accent",
+                  "decoration-dashed underline-offset-4 hover:underline",
+                  "focus-visible:no-underline focus-visible:underline-offset-0",
+                ]}
+              >
+                <h2>{project.data.title}</h2>
+              </a>
+              <p>{project.data.description}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </main>
+  <Footer />
+</Layout>
